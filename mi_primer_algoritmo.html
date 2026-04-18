@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cubo Runner</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap');
+        
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #0f172a, #1e2937);
+            color: #e2e8f0;
+            min-height: 100vh;
+            padding: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .game-container {
+            width: 100%;
+            max-width: 460px;
+            background: #1e2937;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.5);
+            border: 1px solid #334155;
+        }
+        header {
+            background: linear-gradient(90deg, #00d4ff, #00a8cc);
+            color: #0f172a;
+            padding: 18px 20px;
+            text-align: center;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        h1 { font-size: 1.7rem; font-weight: 600; }
+        #score {
+            font-size: 1.4rem;
+            font-weight: 600;
+            background: #0f172a;
+            color: #00d4ff;
+            padding: 6px 18px;
+            border-radius: 9999px;
+        }
+        canvas {
+            width: 100%;
+            background: #0f172a;
+            display: block;
+        }
+        .footer {
+            padding: 15px 20px;
+            text-align: center;
+            font-size: 0.95rem;
+            color: #64748b;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .btn {
+            background: #00d4ff;
+            color: #0f172a;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 9999px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 1.1rem;
+        }
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(15,23,42,0.95);
+            padding: 30px 40px;
+            border-radius: 20px;
+            text-align: center;
+            border: 3px solid #00d4ff;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <header>
+        <h1>📦 Cubo Runner</h1>
+        <div id="score">Triángulos saltados: <span id="contador">0</span></div>
+    </header>
+    
+    <canvas id="canvas" width="440" height="220"></canvas>
+    
+    <div class="footer">
+        <div>Presiona <strong>ESPACIO</strong> o <strong>toca la pantalla</strong> para saltar</div>
+        <button class="btn" onclick="reiniciarJuego()">Reiniciar</button>
+    </div>
+</div>
+
+<!-- Pantalla Game Over -->
+<div id="gameOverScreen" class="game-over">
+    <h2 style="color:#f87171; margin-bottom:10px;">💥 ¡Choque!</h2>
+    <p style="font-size:1.3rem; margin-bottom:15px;">Triángulos saltados: <strong id="finalScore">0</strong></p>
+    <button onclick="reiniciarJuego()" class="btn" style="width:100%; margin-top:10px;">Jugar de nuevo</button>
+    <p style="margin-top:15px; font-size:0.9rem; color:#64748b;">¡Buen intento para la clase!</p>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    let cuboY = 140;          // posición vertical del cubo
+    let velocidadY = 0;
+    let gravedad = 0.6;
+    let salto = -13;
+    let estaSaltando = false;
+    
+    let velocidadJuego = 4;
+    let frame = 0;
+    let score = 0;
+    let gameOver = false;
+    let started = false;
+    
+    // Obstáculos (triángulos)
+    let obstaculos = [];
+    
+    // Dibujar cubo (con efecto 3D simple)
+    function dibujarCubo() {
+        const x = 80;
+        const size = 38;
+        
+        // Sombra del cubo
+        ctx.fillStyle = 'rgba(0,212,255,0.3)';
+        ctx.fillRect(x + 6, cuboY + 6, size, size);
+        
+        // Cubo principal
+        ctx.fillStyle = '#00d4ff';
+        ctx.fillRect(x, cuboY, size, size);
+        
+        // Bordes 3D
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x, cuboY, size, size);
+        
+        // Líneas de cubo
+        ctx.beginPath();
+        ctx.moveTo(x, cuboY);
+        ctx.lineTo(x + 10, cuboY - 10);
+        ctx.lineTo(x + size + 10, cuboY - 10);
+        ctx.lineTo(x + size, cuboY);
+        ctx.stroke();
+        
+        ctx.beginPath();
+        ctx.moveTo(x + size, cuboY);
+        ctx.lineTo(x + size + 10, cuboY - 10);
+        ctx.lineTo(x + size + 10, cuboY + size - 10);
+        ctx.lineTo(x + size, cuboY + size);
+        ctx.stroke();
+    }
+    
+    // Dibujar triángulo (cactus)
+    function dibujarTriangulo(x) {
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath();
+        ctx.moveTo(x + 20, 165);           // base izquierda
+        ctx.lineTo(x + 35, 110);           // punta
+        ctx.lineTo(x + 50, 165);           // base derecha
+        ctx.closePath();
+        ctx.fill();
+        
+        // Bordes
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        
+        // Pequeña base
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(x + 22, 165, 26, 8);
+    }
+    
+    // Dibujar suelo
+    function dibujarSuelo() {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, 175, canvas.width, 45);
+        
+        // Líneas del suelo (efecto velocidad)
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 12; i++) {
+            const offset = (frame * 6) % 60;
+            ctx.beginPath();
+            ctx.moveTo(30 * i - offset, 185);
+            ctx.lineTo(30 * i + 15 - offset, 185);
+            ctx.stroke();
+        }
+    }
+    
+    function actualizar() {
+        if (!started || gameOver) return;
+        
+        frame++;
+        
+        // Física del cubo
+        velocidadY += gravedad;
+        cuboY += velocidadY;
+        
+        // Limitar al suelo
+        if (cuboY >= 140) {
+            cuboY = 140;
+            velocidadY = 0;
+            estaSaltando = false;
+        }
+        
+        // Mover obstáculos
+        for (let i = 0; i < obstaculos.length; i++) {
+            obstaculos[i] -= velocidadJuego;
+            
+            // Colisión
+            const obsX = obstaculos[i];
+            if (
+                obsX < 110 && obsX > 40 &&          // mismo rango horizontal
+                cuboY + 38 > 110                    // cubo tocando altura del triángulo
+            ) {
+                gameOver = true;
+                mostrarGameOver();
+                return;
+            }
+            
+            // Contar triángulo saltado
+            if (obsX < 40 && !obstaculos.pasado) {
+                score++;
+                document.getElementById('contador').textContent = score;
+                obstaculos.pasado = true; // marcar como contado
+            }
+        }
+        
+        // Eliminar obstáculos fuera de pantalla
+        if (obstaculos.length > 0 && obstaculos[0] < -60) {
+            obstaculos.shift();
+        }
+        
+        // Generar nuevos obstáculos
+        if (frame % 55 === 0) {
+            obstaculos.push(canvas.width + 30);
+            obstaculos.pasado = false; // para el nuevo obstáculo
+        }
+        
+        // Aumentar dificultad
+        if (frame % 300 === 0 && velocidadJuego < 7) {
+            velocidadJuego += 0.4;
+        }
+        
+        dibujar();
+    }
+    
+    function dibujar() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        dibujarSuelo();
+        
+        // Dibujar todos los triángulos
+        for (let i = 0; i < obstaculos.length; i++) {
+            dibujarTriangulo(obstaculos[i]);
+        }
+        
+        dibujarCubo();
+        
+        // Nubes (decoración)
+        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+        ctx.beginPath();
+        ctx.ellipse(120, 40, 25, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(280, 55, 18, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    
+    function saltar() {
+        if (!started) {
+            started = true;
+            gameLoop();
+        }
+        if (!estaSaltando && !gameOver) {
+            velocidadY = salto;
+            cuboY = 140;
+            estaSaltando = true;
+        }
+    }
+    
+    function gameLoop() {
+        if (gameOver) return;
+        actualizar();
+        requestAnimationFrame(gameLoop);
+    }
+    
+    function mostrarGameOver() {
+        document.getElementById('finalScore').textContent = score;
+        document.getElementById('gameOverScreen').style.display = 'block';
+    }
+    
+    function reiniciarJuego() {
+        // Reset todo
+        cuboY = 140;
+        velocidadY = 0;
+        obstaculos = [];
+        score = 0;
+        frame = 0;
+        velocidadJuego = 4;
+        gameOver = false;
+        started = true;
+        
+        document.getElementById('contador').textContent = '0';
+        document.getElementById('gameOverScreen').style.display = 'none';
+        
+        gameLoop();
+    }
+    
+    // Controles
+    window.addEventListener('keydown', e => {
+        if (e.key === ' ' || e.key === 'Spacebar') {
+            e.preventDefault();
+            saltar();
+        }
+    });
+    
+    // Soporte para móvil (tocar pantalla)
+    canvas.addEventListener('touchstart', e => {
+        e.preventDefault();
+        saltar();
+    });
+    
+    canvas.addEventListener('click', () => saltar());
+    
+    // Iniciar dibujo inicial
+    function iniciar() {
+        dibujar();
+        // Mensaje inicial en canvas
+        ctx.fillStyle = '#00d4ff';
+        ctx.font = 'bold 22px Poppins';
+        ctx.textAlign = 'center';
+        ctx.fillText('¡Listo para clase!', canvas.width/2, 80);
+        ctx.font = '16px Poppins';
+        ctx.fillStyle = '#64748b';
+        ctx.fillText('ESPACIO o toca para saltar', canvas.width/2, 115);
+    }
+    
+    window.onload = iniciar;
+    
+    console.log('%c🎮 Cubo Runner listo para sorprender al profesor', 'background:#00d4ff;color:#0f172a;padding:4px 8px;border-radius:6px;font-weight:700');
+</script>
+
+</body>
+</html>
